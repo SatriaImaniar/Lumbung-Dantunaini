@@ -1,0 +1,305 @@
+package templates
+
+import "github.com/satriaimaniar/lumbung/internal/platform/i18n"
+
+// UserView holds authenticated user and active farm fields needed by templates.
+type UserView struct {
+	FarmID        string
+	FarmName      string
+	BusinessFocus string
+	Role          string
+	Username      string
+	DisplayName   string
+	SimpleMode    bool
+	Has2FA        bool
+}
+
+// FarmOption represents a farm item in the farm switcher.
+type FarmOption struct {
+	ID   string
+	Name string
+	Role string
+}
+
+// PageData holds common layout data rendered by all authenticated and public pages.
+type PageData struct {
+	Title       string
+	AppName     string
+	Theme       string // "", "system", "light", "dark"
+	FontSize    string // "normal", "large", "xlarge"
+	CSRFToken   string
+	ActiveNav   string // "dashboard", "livestock", "crops", "inventory", "finance", "tasks", "settings"
+	Principal   *UserView
+	Farms       []FarmOption
+	FlashOK     string
+	FlashErr    string
+	IncludePlot bool
+}
+
+func htmlClass(fontSize string) string {
+	switch fontSize {
+	case "large":
+		return "font-large"
+	case "xlarge":
+		return "font-xlarge"
+	default:
+		return "font-normal"
+	}
+}
+
+func effectiveDataTheme(theme string) string {
+	if theme == "light" || theme == "dark" {
+		return theme
+	}
+	return ""
+}
+
+func initials(name string) string {
+	if len(name) == 0 {
+		return "LU"
+	}
+	return string([]rune(name)[0:1])
+}
+
+func roleLabel(role string) string {
+	return i18n.T("role." + role)
+}
+
+func navItemClass(active, current string) string {
+	if active == current {
+		return "is-active"
+	}
+	return ""
+}
+
+templ Base(data PageData) {
+	<!DOCTYPE html>
+	if effectiveDataTheme(data.Theme) != "" {
+		<html lang="id" class={ htmlClass(data.FontSize) } data-theme={ effectiveDataTheme(data.Theme) }>
+			@headContent(data)
+			<body>
+				{ children... }
+			</body>
+		</html>
+	} else {
+		<html lang="id" class={ htmlClass(data.FontSize) }>
+			@headContent(data)
+			<body>
+				{ children... }
+			</body>
+		</html>
+	}
+}
+
+templ headContent(data PageData) {
+	<head>
+		<meta charset="utf-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+		<title>{ data.Title } — { data.AppName }</title>
+		<meta name="color-scheme" content="light dark"/>
+		if data.Theme == "light" {
+			<meta name="theme-color" content="#F6F3EC"/>
+		} else if data.Theme == "dark" {
+			<meta name="theme-color" content="#141815"/>
+		} else {
+			<meta name="theme-color" content="#F6F3EC" media="(prefers-color-scheme: light)"/>
+			<meta name="theme-color" content="#141815" media="(prefers-color-scheme: dark)"/>
+		}
+		<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'/>
+		<meta name="csrf-token" content={ data.CSRFToken }/>
+		<link rel="icon" href="data:,"/>
+		<link rel="stylesheet" href="/static/css/app.css"/>
+		<link rel="stylesheet" href="/static/css/tailwind.css"/>
+		if data.IncludePlot {
+			<link rel="stylesheet" href="/static/css/uPlot.min.css"/>
+			<script defer src="/static/js/uPlot.iife.min.js"></script>
+		}
+		<script defer src="/static/js/htmx.min.js"></script>
+		<script defer src="/static/js/alpine-csp.min.js"></script>
+		<script defer src="/static/js/app.js"></script>
+	</head>
+}
+
+templ AppShell(data PageData) {
+	@Base(data) {
+		<div class="app-shell">
+			<!-- Desktop Sidebar (>= 1024px) -->
+			<aside class="sidebar" aria-label="Navigasi utama">
+				<div class="sidebar-brand">
+					<svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+						<use href="/static/icons/lucide-sprite.svg#icon-crops"></use>
+					</svg>
+					<span>{ data.AppName }</span>
+				</div>
+				if len(data.Farms) > 0 && data.Principal != nil {
+					<form class="farm-switcher" method="post" action="/preferences/farm">
+						<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+						<label class="sr-only" for="desktop-farm-select">Pilih lokasi usaha</label>
+						<select id="desktop-farm-select" name="farm_id" class="form-select">
+							for _, f := range data.Farms {
+								<option value={ f.ID } selected?={ f.ID == data.Principal.FarmID }>{ f.Name }</option>
+							}
+						</select>
+					</form>
+				}
+				<nav class="sidebar-nav">
+					<a href="/" class={ navItemClass(data.ActiveNav, "dashboard") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-home"></use></svg>
+						<span>{ i18n.T("nav.dashboard") }</span>
+					</a>
+					<a href="/livestock" class={ navItemClass(data.ActiveNav, "livestock") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-livestock"></use></svg>
+						<span>{ i18n.T("nav.livestock") }</span>
+					</a>
+					<a href="/crops" class={ navItemClass(data.ActiveNav, "crops") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-crops"></use></svg>
+						<span>{ i18n.T("nav.crops") }</span>
+					</a>
+					<a href="/inventory" class={ navItemClass(data.ActiveNav, "inventory") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-inventory"></use></svg>
+						<span>{ i18n.T("nav.inventory") }</span>
+					</a>
+					<a href="/finance" class={ navItemClass(data.ActiveNav, "finance") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-finance"></use></svg>
+						<span>{ i18n.T("nav.finance") }</span>
+					</a>
+					<a href="/tasks" class={ navItemClass(data.ActiveNav, "tasks") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-tasks"></use></svg>
+						<span>{ i18n.T("nav.tasks") }</span>
+					</a>
+					<a href="/account" class={ navItemClass(data.ActiveNav, "settings") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-settings"></use></svg>
+						<span>{ i18n.T("nav.settings") }</span>
+					</a>
+				</nav>
+				if data.Principal != nil {
+					<div class="sidebar-user">
+						<span class="avatar-circle">{ initials(data.Principal.DisplayName) }</span>
+						<div class="sidebar-user-meta">
+							<span class="sidebar-user-name">{ data.Principal.DisplayName }</span>
+							<span class="sidebar-user-role">{ roleLabel(data.Principal.Role) }</span>
+						</div>
+					</div>
+				}
+			</aside>
+
+			<!-- Tablet Icon Rail (768px - 1023px) -->
+			<nav class="icon-rail" aria-label="Navigasi tablet">
+				<a href="/" class={ navItemClass(data.ActiveNav, "dashboard") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-home"></use></svg>
+					<span>{ i18n.T("nav.dashboard") }</span>
+				</a>
+				<a href="/livestock" class={ navItemClass(data.ActiveNav, "livestock") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-livestock"></use></svg>
+					<span>{ i18n.T("nav.livestock") }</span>
+				</a>
+				<a href="/crops" class={ navItemClass(data.ActiveNav, "crops") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-crops"></use></svg>
+					<span>{ i18n.T("nav.crops") }</span>
+				</a>
+				<a href="/inventory" class={ navItemClass(data.ActiveNav, "inventory") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-inventory"></use></svg>
+					<span>{ i18n.T("nav.inventory") }</span>
+				</a>
+				<a href="/finance" class={ navItemClass(data.ActiveNav, "finance") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-finance"></use></svg>
+					<span>{ i18n.T("nav.finance") }</span>
+				</a>
+				<a href="/tasks" class={ navItemClass(data.ActiveNav, "tasks") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-tasks"></use></svg>
+					<span>{ i18n.T("nav.tasks") }</span>
+				</a>
+				<a href="/account" class={ navItemClass(data.ActiveNav, "settings") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-settings"></use></svg>
+					<span>{ i18n.T("nav.settings") }</span>
+				</a>
+			</nav>
+
+			<div class="main-content">
+				<header class="topbar">
+					<span class="topbar-farm">
+						if data.Principal != nil {
+							{ data.Principal.FarmName }
+						} else {
+							{ data.AppName }
+						}
+					</span>
+					<div class="topbar-controls">
+						<div class="topbar-desktop-only">
+							<form method="post" action="/preferences/theme" class="inline-form">
+								<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+								if data.Theme == "dark" {
+									<input type="hidden" name="theme" value="light"/>
+									<button type="submit" class="pill-toggle" data-theme-value="light">Tema: Gelap</button>
+								} else if data.Theme == "light" {
+									<input type="hidden" name="theme" value="dark"/>
+									<button type="submit" class="pill-toggle" data-theme-value="dark">Tema: Terang</button>
+								} else {
+									<input type="hidden" name="theme" value="dark"/>
+									<button type="submit" class="pill-toggle" data-theme-value="dark">Tema: Perangkat</button>
+								}
+							</form>
+						</div>
+						<a href="/tasks" class="icon-btn" aria-label="Notifikasi">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-bell"></use></svg>
+						</a>
+						<a href="/account" class="icon-btn" aria-label="Menu akun dan pengaturan">
+							if data.Principal != nil {
+								<span class="avatar-circle">{ initials(data.Principal.DisplayName) }</span>
+							} else {
+								<span class="avatar-circle">LU</span>
+							}
+						</a>
+					</div>
+				</header>
+
+				<main id="main-content" class="page-body container">
+					if data.FlashOK != "" {
+						<div class="alert alert--success" role="status" aria-live="polite">{ data.FlashOK }</div>
+					}
+					if data.FlashErr != "" {
+						<div class="alert alert--danger" role="alert" aria-live="assertive">{ data.FlashErr }</div>
+					}
+					{ children... }
+				</main>
+			</div>
+
+			<!-- Mobile Bottom Navigation (< 768px) -->
+			<nav class="bottom-nav" aria-label="Navigasi bawah">
+				<a href="/" class={ navItemClass(data.ActiveNav, "dashboard") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-home"></use></svg>
+					<span>{ i18n.T("nav.dashboard") }</span>
+				</a>
+				if data.Principal != nil && data.Principal.BusinessFocus == "crops" {
+					<a href="/crops" class={ navItemClass(data.ActiveNav, "crops") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-crops"></use></svg>
+						<span>{ i18n.T("nav.crops") }</span>
+					</a>
+				} else {
+					<a href="/livestock" class={ navItemClass(data.ActiveNav, "livestock") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-livestock"></use></svg>
+						<span>{ i18n.T("nav.livestock") }</span>
+					</a>
+				}
+				<a href="/tasks" class="bottom-nav-fab" aria-label="Catat cepat">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-plus"></use></svg>
+				</a>
+				if data.Principal != nil && data.Principal.BusinessFocus == "mixed" {
+					<a href="/crops" class={ navItemClass(data.ActiveNav, "crops") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-crops"></use></svg>
+						<span>{ i18n.T("nav.crops") }</span>
+					</a>
+				} else {
+					<a href="/inventory" class={ navItemClass(data.ActiveNav, "inventory") }>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-inventory"></use></svg>
+						<span>{ i18n.T("nav.inventory") }</span>
+					</a>
+				}
+				<a href="/account" class={ navItemClass(data.ActiveNav, "settings") }>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><use href="/static/icons/lucide-sprite.svg#icon-menu"></use></svg>
+					<span>{ i18n.T("nav.menu") }</span>
+				</a>
+			</nav>
+		</div>
+	}
+}

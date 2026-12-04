@@ -1,0 +1,373 @@
+package templates
+
+import "github.com/satriaimaniar/lumbung/internal/platform/i18n"
+
+templ LoginPage(data PageData, username string, require2FA bool, remember bool, errMsg string) {
+	@Base(data) {
+		<main class="login-page">
+			<div class="login-card">
+				<div class="login-brand">
+					<svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+						<use href="/static/icons/lucide-sprite.svg#icon-crops"></use>
+					</svg>
+					<div>
+						<h1 class="login-title">{ data.AppName }</h1>
+						<p class="text-secondary text-sm">{ i18n.T("app.tagline") }</p>
+					</div>
+				</div>
+
+				if errMsg != "" {
+					<div class="alert alert--danger" role="alert">{ errMsg }</div>
+				}
+
+				<form method="post" action="/login">
+					<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+					<div class="form-group">
+						<label class="form-label" for="username">Nama pengguna</label>
+						<input class="form-input" id="username" name="username" type="text" value={ username } autocomplete="username" required/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="password">Kata sandi</label>
+						<input class="form-input" id="password" name="password" type="password" autocomplete="current-password" required/>
+					</div>
+					if require2FA {
+						<div class="form-group">
+							<label class="form-label" for="totp_code">Kode 2FA (6 digit atau kode pemulihan)</label>
+							<input class="form-input" id="totp_code" name="totp_code" type="text" inputmode="numeric" autocomplete="one-time-code" required/>
+						</div>
+					}
+					<div class="form-group">
+						<label class="checkbox-row">
+							<input type="checkbox" name="remember" value="1" checked?={ remember }/>
+							<span>Ingat perangkat ini (14 hari)</span>
+						</label>
+					</div>
+					<button type="submit" class="btn btn-primary btn-full">Masuk</button>
+				</form>
+			</div>
+		</main>
+	}
+}
+
+templ SetupPage(data PageData, errMsg string) {
+	@Base(data) {
+		<main class="login-page">
+			<div class="login-card">
+				<div class="login-brand">
+					<svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+						<use href="/static/icons/lucide-sprite.svg#icon-crops"></use>
+					</svg>
+					<div>
+						<h1 class="login-title">{ i18n.T("setup.title") }</h1>
+						<p class="text-secondary text-sm">Buat akun Pemilik dan lokasi usaha pertama.</p>
+					</div>
+				</div>
+
+				if errMsg != "" {
+					<div class="alert alert--danger" role="alert">{ errMsg }</div>
+				}
+
+				<form method="post" action="/setup">
+					<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+					<div class="form-group">
+						<label class="form-label" for="setup_token">Token setup (dari log container)</label>
+						<input class="form-input" id="setup_token" name="setup_token" type="text" required/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="display_name">Nama lengkap Pemilik</label>
+						<input class="form-input" id="display_name" name="display_name" type="text" required/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="username">Nama pengguna (untuk masuk)</label>
+						<input class="form-input" id="username" name="username" type="text" required/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="password">Kata sandi (minimal 10 karakter)</label>
+						<input class="form-input" id="password" name="password" type="password" minlength="10" required/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="farm_name">Nama lokasi usaha / kebun / kandang</label>
+						<input class="form-input" id="farm_name" name="farm_name" type="text" required/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="business_focus">Fokus usaha</label>
+						<select class="form-select" id="business_focus" name="business_focus">
+							<option value="mixed">Campuran (Ternak &amp; Kebun)</option>
+							<option value="livestock">Usaha Ternak saja</option>
+							<option value="crops">Usaha Tani / Kebun saja</option>
+						</select>
+					</div>
+					<button type="submit" class="btn btn-primary btn-full">Simpan &amp; Mulai</button>
+				</form>
+			</div>
+		</main>
+	}
+}
+
+templ DashboardHomePage(data PageData) {
+	@AppShell(data) {
+		<div class="page-head">
+			<h1>Beranda — { data.Principal.FarmName }</h1>
+			<p class="text-secondary text-sm">Fondasi sistem aktif. Modul operasional akan ditambahkan pada fase berikutnya.</p>
+		</div>
+		<div class="card">
+			<h2 class="card-title">Status Akun &amp; Keamanan</h2>
+			<p class="text-sm">Masuk sebagai <strong>{ data.Principal.DisplayName }</strong> ({ roleLabel(data.Principal.Role) }).</p>
+			<div class="btn-row">
+				<a href="/account" class="btn btn-primary">Pengaturan Akun &amp; Tampilan</a>
+				if data.Principal.Role == "owner" {
+					<a href="/settings/users" class="btn btn-secondary">Kelola Pengguna</a>
+				}
+			</div>
+		</div>
+	}
+}
+
+templ AccountPage(data PageData, totpSecret string, totpURI string, recoveryCodes []string) {
+	@AppShell(data) {
+		<div class="page-head">
+			<h1>Pengaturan Akun &amp; Tampilan</h1>
+		</div>
+
+		<!-- Pengaturan Tampilan -->
+		<section class="card">
+			<h2 class="card-title">Tampilan &amp; Kenyamanan Baca</h2>
+			<form method="post" action="/preferences/display">
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-group">
+					<label class="form-label" for="pref-theme">Tema warna</label>
+					<select id="pref-theme" name="theme" class="form-select">
+						<option value="system" selected?={ data.Theme == "" || data.Theme == "system" }>Ikuti perangkat</option>
+						<option value="light" selected?={ data.Theme == "light" }>Terang</option>
+						<option value="dark" selected?={ data.Theme == "dark" }>Gelap</option>
+					</select>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="pref-font">Ukuran huruf</label>
+					<select id="pref-font" name="font_size" class="form-select">
+						<option value="normal" selected?={ data.FontSize == "normal" }>Normal (16px)</option>
+						<option value="large" selected?={ data.FontSize == "large" }>Besar (18px)</option>
+						<option value="xlarge" selected?={ data.FontSize == "xlarge" }>Sangat besar (20px)</option>
+					</select>
+				</div>
+				<div class="form-group">
+					<label class="checkbox-row">
+						<input type="checkbox" name="simple_mode" value="1" checked?={ data.Principal.SimpleMode }/>
+						<span>Aktifkan Mode Sederhana (sembunyikan menu lanjutan)</span>
+					</label>
+				</div>
+				<button type="submit" class="btn btn-primary">Simpan Tampilan</button>
+			</form>
+		</section>
+
+		<!-- Ubah Kata Sandi -->
+		<section class="card">
+			<h2 class="card-title">Ubah Kata Sandi</h2>
+			<form method="post" action="/account/password">
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-group">
+					<label class="form-label" for="cur-pass">Kata sandi saat ini</label>
+					<input id="cur-pass" name="current_password" type="password" class="form-input" required/>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="new-pass">Kata sandi baru (minimal 10 karakter)</label>
+					<input id="new-pass" name="new_password" type="password" minlength="10" class="form-input" required/>
+				</div>
+				<button type="submit" class="btn btn-primary">Perbarui Kata Sandi</button>
+			</form>
+		</section>
+
+		<!-- Keamanan 2FA -->
+		<section class="card">
+			<h2 class="card-title">Verifikasi 2 Langkah (2FA)</h2>
+			if len(recoveryCodes) > 0 {
+				<div class="alert alert--success" role="status">
+					<strong>2FA aktif!</strong> Simpan kode pemulihan berikut di tempat aman (hanya tampil sekali):
+					<ul>
+						for _, rc := range recoveryCodes {
+							<li class="tabular-nums">{ rc }</li>
+						}
+					</ul>
+				</div>
+			}
+			if data.Principal.Has2FA {
+				<p class="text-sm">Status 2FA: <span class="badge badge-success">Aktif</span></p>
+				<form method="post" action="/account/2fa/disable">
+					<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+					<div class="form-group">
+						<label class="form-label" for="disable-pw">Masukkan kata sandi Anda untuk menonaktifkan 2FA</label>
+						<input id="disable-pw" name="current_password" type="password" class="form-input" required/>
+					</div>
+					<button type="submit" class="btn btn-danger">Nonaktifkan 2FA</button>
+				</form>
+			} else if totpSecret != "" {
+				<p class="text-sm">Masukkan kunci berikut ke aplikasi Authenticator (Google Authenticator / Aegis):</p>
+				<p class="tabular-nums"><strong>{ totpSecret }</strong></p>
+				<p class="text-xs text-secondary">{ totpURI }</p>
+				<form method="post" action="/account/2fa/confirm">
+					<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+					<input type="hidden" name="secret" value={ totpSecret }/>
+					<div class="form-group">
+						<label class="form-label" for="confirm-code">Kode 6 digit dari aplikasi Authenticator</label>
+						<input id="confirm-code" name="code" type="text" inputmode="numeric" class="form-input" required/>
+					</div>
+					<button type="submit" class="btn btn-primary">Aktifkan 2FA</button>
+				</form>
+			} else {
+				<p class="text-sm">Status 2FA: <span class="badge badge-neutral">Belum Aktif</span></p>
+				<form method="post" action="/account/2fa/setup">
+					<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+					<button type="submit" class="btn btn-secondary">Siapkan 2FA</button>
+				</form>
+			}
+		</section>
+
+		<!-- Keluar -->
+		<section class="card">
+			<h2 class="card-title">Sesi &amp; Perangkat</h2>
+			<div class="btn-row">
+				<form method="post" action="/logout">
+					<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+					<button type="submit" class="btn btn-secondary">Keluar</button>
+				</form>
+				<form method="post" action="/logout-all">
+					<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+					<button type="submit" class="btn btn-danger">Keluar dari Semua Perangkat</button>
+				</form>
+			</div>
+		</section>
+	}
+}
+
+type TeamUserItem struct {
+	ID                 string
+	Username           string
+	DisplayName        string
+	Role               string
+	IsActive           bool
+	MustChangePassword bool
+}
+
+templ UsersPage(data PageData, users []TeamUserItem) {
+	@AppShell(data) {
+		<div class="page-head">
+			<h1>Kelola Pengguna</h1>
+		</div>
+
+		<section class="card">
+			<h2 class="card-title">Tambah Pengguna Baru</h2>
+			<form method="post" action="/settings/users">
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-group">
+					<label class="form-label" for="u-name">Nama lengkap</label>
+					<input id="u-name" name="display_name" type="text" class="form-input" required/>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="u-username">Nama pengguna</label>
+					<input id="u-username" name="username" type="text" class="form-input" required/>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="u-role">Peran</label>
+					<select id="u-role" name="role" class="form-select">
+						<option value="worker">Pekerja</option>
+						<option value="manager">Manajer</option>
+						<option value="viewer">Pengamat</option>
+						<option value="owner">Pemilik</option>
+					</select>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="u-pass">Kata sandi sementara (min. 10 karakter)</label>
+					<input id="u-pass" name="password" type="password" minlength="10" class="form-input" required/>
+				</div>
+				<button type="submit" class="btn btn-primary">Tambah Pengguna</button>
+			</form>
+		</section>
+
+		<section class="card">
+			<h2 class="card-title">Daftar Anggota Usaha</h2>
+			<table class="data-table">
+				<caption>Anggota aktif dan nonaktif</caption>
+				<thead>
+					<tr>
+						<th scope="col">Nama</th>
+						<th scope="col">Username</th>
+						<th scope="col">Peran</th>
+						<th scope="col">Status</th>
+						<th scope="col">Aksi</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, u := range users {
+						<tr>
+							<td>{ u.DisplayName }</td>
+							<td>{ u.Username }</td>
+							<td>{ roleLabel(u.Role) }</td>
+							<td>
+								if u.IsActive {
+									<span class="badge badge-success">Aktif</span>
+								} else {
+									<span class="badge badge-neutral">Nonaktif</span>
+								}
+							</td>
+							<td>
+								<form method="post" action="/settings/users/toggle" class="inline-form">
+									<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+									<input type="hidden" name="user_id" value={ u.ID }/>
+									<input type="hidden" name="active" value={ boolStr(!u.IsActive) }/>
+									if u.IsActive {
+										<button type="submit" class="btn btn-secondary btn-sm">Nonaktifkan</button>
+									} else {
+										<button type="submit" class="btn btn-primary btn-sm">Aktifkan</button>
+									}
+								</form>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</section>
+	}
+}
+
+func boolStr(v bool) string {
+	if v {
+		return "true"
+	}
+	return "false"
+}
+
+templ ErrorPage(data PageData, code int, title string, message string) {
+	@Base(data) {
+		<main class="login-page">
+			<div class="login-card">
+				<h1 class="login-title">{ title }</h1>
+				<p class="text-secondary">{ message }</p>
+				<a href="/" class="btn btn-primary">Kembali ke Beranda</a>
+			</div>
+		</main>
+	}
+}
+
+templ CSPTestPage(data PageData) {
+	@Base(data) {
+		<main class="container page-body">
+			<h1>Uji CSP Ketat (uPlot + HTMX + Alpine CSP)</h1>
+			<section class="card">
+				<h2 class="card-title">1. Alpine CSP</h2>
+				<div x-data="cspTestWidget">
+					<p>Hitungan: <strong x-text="count">0</strong></p>
+					<button type="button" class="btn btn-primary" x-on:click="increment">Tambah</button>
+				</div>
+			</section>
+			<section class="card">
+				<h2 class="card-title">2. HTMX (allowEval=false)</h2>
+				<button type="button" class="btn btn-secondary" hx-post="/dev/csp-test/ping" hx-target="#htmx-out">Uji HTMX</button>
+				<div id="htmx-out" class="text-sm"></div>
+			</section>
+			<section class="card">
+				<h2 class="card-title">3. uPlot</h2>
+				<div id="csp-uplot-chart"></div>
+			</section>
+		</main>
+	}
+}

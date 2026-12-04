@@ -1,0 +1,36 @@
+# Binaries & build outputs
+/bin/
+/lumbung
+*.exe
+*.test
+*.out
+
+# Environment & secrets
+.env
+.env.local
+secrets/
+*.age
+*.key
+*.pem
+*.crt
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Generated static assets (rebuilt during build)
+/web/static/css/app.min.css
+
+# Temporary uploads / backups
+/data/
+/backups/
+tmp/
+
+# Placeholder untuk direktori kosong (dihapus setelah ada file nyata)
+web/static/css/.gitkeep
+web/static/js/.gitkeep
+web/static/icons/.gitkeep
+web/static/fonts/.gitkeep
+web/templates/.gitkeep

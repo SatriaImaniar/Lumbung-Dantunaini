@@ -1,0 +1,32 @@
+# ==============================================================================
+# Lumbung — Caddyfile
+# Rantai proxy: client -> Cloudflare -> cloudflared -> Caddy -> app
+# ==============================================================================
+
+{
+	servers {
+		# Hanya percayai subnet jaringan Docker internal (cloudflared)
+		trusted_proxies static 172.28.0.0/16 127.0.0.1/32
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
+}
+
+{$APP_DOMAIN:localhost} {
+	encode zstd gzip
+
+	# Blokir akses publik ke endpoint kesehatan internal
+	@health path /healthz /readyz
+	respond @health 404
+
+	# Header keamanan tambahan di edge proxy
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy app:8080 {
+		header_up X-Real-IP {client_ip}
+	}
+}

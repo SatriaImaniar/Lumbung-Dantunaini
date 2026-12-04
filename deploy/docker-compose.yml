@@ -1,0 +1,125 @@
+# ==============================================================================
+# Lumbung — Docker Compose (Produksi Home Server)
+# Layanan utama: postgres, app, caddy, backup
+# Layanan opsional (profile tunnel): cloudflared
+# ==============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: lumbung-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lumbung
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?POSTGRES_SUPERUSER_PASSWORD wajib diisi}
+      LUMBUNG_MIGRATOR_PASSWORD: ${LUMBUNG_MIGRATOR_PASSWORD:?LUMBUNG_MIGRATOR_PASSWORD wajib diisi}
+      LUMBUNG_APP_PASSWORD: ${LUMBUNG_APP_PASSWORD:?LUMBUNG_APP_PASSWORD wajib diisi}
+      LUMBUNG_BACKUP_PASSWORD: ${LUMBUNG_BACKUP_PASSWORD:?LUMBUNG_BACKUP_PASSWORD wajib diisi}
+      LUMBUNG_READONLY_PASSWORD: ${LUMBUNG_READONLY_PASSWORD:?LUMBUNG_READONLY_PASSWORD wajib diisi}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lumbung"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: lumbung-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - ../.env
+    environment:
+      APP_PORT: "8080"
+      UPLOAD_DIR: /data/uploads
+      BACKUP_DIR: /backups
+    volumes:
+      - uploads:/data/uploads
+      - backups:/backups:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: lumbung-caddy
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - internal
+
+  backup:
+    image: postgres:16-alpine
+    container_name: lumbung-backup
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BACKUP_DATABASE_URL: ${BACKUP_DATABASE_URL:?BACKUP_DATABASE_URL wajib diisi}
+      AGE_PUBLIC_KEY: ${AGE_PUBLIC_KEY:?AGE_PUBLIC_KEY wajib diisi}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      BACKUP_DIR: /backups
+    volumes:
+      - ./backup.sh:/usr/local/bin/backup.sh:ro
+      - backups:/backups
+    entrypoint: ["/bin/sh", "-c", "apk add --no-cache age >/dev/null && echo '0 2 * * * /usr/local/bin/backup.sh' | crontab - && crond -f -l 2"]
+    networks:
+      - internal
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: lumbung-cloudflared
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN wajib diisi}
+    depends_on:
+      - caddy
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+  uploads:
+  backups:
+  caddy_data:
+  caddy_config:
+
+networks:
+  internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
