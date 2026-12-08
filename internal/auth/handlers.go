@@ -389,6 +389,9 @@ func (h *Handler) PostLogin(w http.ResponseWriter, r *http.Request) {
 	SetSessionCookie(w, h.cfg.DevMode, rawToken, idleExp)
 	http.SetCookie(w, &http.Cookie{Name: "theme", Value: creds.Theme, Path: "/", SameSite: http.SameSiteLaxMode, HttpOnly: true, Secure: !h.cfg.DevMode})       // #nosec G124 -- D-028
 	http.SetCookie(w, &http.Cookie{Name: "font_size", Value: creds.FontSize, Path: "/", SameSite: http.SameSiteLaxMode, HttpOnly: true, Secure: !h.cfg.DevMode}) // #nosec G124 -- D-028
+	// Rotate CSRF token on login success to prevent session fixation on CSRF state (D-048).
+	r = middleware.RotateCSRFToken(w, r, h.cfg.DevMode)
+	_ = r // r updated; redirect does not use context, but rotation cookie is written to w
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -698,6 +701,8 @@ func (h *Handler) PostChangePassword(w http.ResponseWriter, r *http.Request) {
 	})
 
 	data.FlashOK = i18n.T("auth.password.changed")
+	// Rotate CSRF token after password change to guard against fixation (D-048).
+	r = middleware.RotateCSRFToken(w, r, h.cfg.DevMode)
 	render(w, r, http.StatusOK, templates.AccountPage(data, "", "", nil))
 }
 

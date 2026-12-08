@@ -321,7 +321,7 @@ func headContent(data PageData) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<script defer src=\"/static/js/htmx.min.js\"></script><script defer src=\"/static/js/alpine-csp.min.js\"></script><script defer src=\"/static/js/app.js\"></script></head>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<script defer src=\"/static/js/htmx.min.js\"></script><script defer src=\"/static/js/app.js\"></script><script defer src=\"/static/js/alpine-csp.min.js\"></script></head>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

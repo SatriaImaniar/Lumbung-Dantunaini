@@ -61,3 +61,9 @@ Jangan mengarang fitur atau data. Jika tidak yakin, tanyakan.
   dan gelap, lebar 360px/768px/1366px), walkthrough artifact, lalu berhenti
   dan tunggu persetujuan.
 - Keputusan dan asumsi dicatat di docs/DECISIONS.md.
+
+## m. Catat Progres
+Setiap kali satu task atau batch selesai dikerjakan, atau statusnya
+berubah, WAJIB mencatatnya di docs/Progres-lumbung.md sebelum berhenti:
+apa yang baru selesai, apa yang masih tertunda, dan langkah berikutnya.
+Baca file ini di awal setiap sesi baru sebelum mulai bekerja.

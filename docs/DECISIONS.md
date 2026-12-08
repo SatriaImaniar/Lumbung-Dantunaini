@@ -554,3 +554,49 @@ teks gelap (`#1F2A1F`) di bawah WCAG AA.
 **Keputusan:** Hover tombol aksen mempertahankan warna latar yang sama (`#C28622`
 di tema terang, `#D9A441` di tema gelap) dan memberi penekanan melalui border
 `2px solid var(--color-on-accent)` agar kontras tetap ≥ 4.77:1 dan terasa konsisten.
+
+## D-047: Strategi Hover Tombol Aksen — lihat D-046 (duplikasi penomoran, dikosongkan)
+
+## D-048: CSRF — Double-Submit Cookie dengan Rotasi di Titik Sensitif (2026-11-30)
+**Merevisi:** D-L (opsi token CSRF di tabel `sessions`, tidak memiliki entri terpisah di dokumen ini)
+**Konteks:** Dua opsi dievaluasi:
+- Opsi B: token CSRF disimpan sebagai hash SHA-256 di kolom `sessions.csrf_token_hash`
+  (membutuhkan migrasi 00004).
+- Opsi A: double-submit cookie `__Host-lumbung_csrf` yang sudah diimplementasikan,
+  tanpa perubahan skema DB.
+
+**Keputusan: Opsi A** — pertahankan double-submit cookie dengan rotasi token
+di titik sensitif.
+
+**Detail implementasi:**
+- Cookie: `__Host-lumbung_csrf` di produksi, `lumbung_csrf` saat `DEV_MODE=true`.
+- Atribut cookie: `HttpOnly: true`, `Secure: !devMode`, **`SameSite: Lax`**,
+  `Path: "/"`.
+  - `SameSite=Lax` dipilih (bukan `Strict`) agar navigasi lintas-halaman dari
+    bookmark atau link eksternal tetap membawa cookie, sambil tetap memblokir
+    cross-site POST. `SameSite=Strict` terlalu agresif untuk aplikasi farm yang
+    bisa dibuka dari tautan di pesan WhatsApp atau notifikasi.
+- Verifikasi ganda: (1) `Sec-Fetch-Site` / `Origin` header, (2) nilai cookie
+  vs nilai yang dikirim form/HTMX.
+- **Rotasi token** dilakukan di dua titik sensitif (privilege-change):
+  1. Setelah login berhasil (`PostLogin`, sesudah sesi dibuat).
+  2. Setelah ganti password berhasil (`PostChangePassword`).
+  Fungsi rotasi: `middleware.RotateCSRFToken(w, r, devMode)`.
+
+**Alasan Opsi A atas Opsi B:**
+- Ancaman utama yang mendorong Opsi B (subdomain takeover bisa menulis cookie
+  ke domain induk) **tidak berlaku** karena cookie memakai prefix `__Host-`.
+  Prefix `__Host-` mengharuskan `Secure=true`, `Path=/`, dan melarang atribut
+  `Domain=` — sehingga tidak ada subdomain yang bisa menetapkan cookie ini.
+- Opsi A tidak memerlukan migrasi DB, tidak menambah kolom ke tabel `sessions`,
+  dan tidak mengubah fungsi DB yang sudah ada.
+- Rotasi di titik sensitif sudah mencakup kekhawatiran utama tentang CSRF
+  setelah eskalasi hak (login dan ganti password).
+
+**Fungsi gosec:** File generated sqlc (`internal/platform/db/sqlc/*.go`) berisi
+string SQL yang terdeteksi gosec sebagai G101 (hardcoded credentials) karena
+nama-nama seperti `token`, `password`, `secret` muncul di komentar query.
+Ini false positive — file tersebut adalah kode generated, bukan kredensial nyata.
+Dikecualikan via flag `gosec -exclude-generated` di `make sec`.
+Alasan didokumentasikan di sini (bukan hanya `#nosec`) agar tidak ada yang
+menghapus flag tersebut tanpa memahami konteksnya.

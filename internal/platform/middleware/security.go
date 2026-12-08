@@ -146,6 +146,30 @@ func csrfCookieName(devMode bool) string {
 	return prodCSRFCookie
 }
 
+// RotateCSRFToken replaces the CSRF double-submit cookie with a fresh 32-byte
+// random token and updates the value in the response context so that any
+// subsequent template render in the same request lifecycle reflects the new
+// token. Call this immediately after a login or password-change succeeds
+// (D-048: rotation at privilege-change points).
+func RotateCSRFToken(w http.ResponseWriter, r *http.Request, devMode bool) *http.Request {
+	cookieName := csrfCookieName(devMode)
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	newToken := base64.RawURLEncoding.EncodeToString(b)
+
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure=false hanya saat DEV_MODE=true (HTTP lokal, D-028)
+		Name:     cookieName,
+		Value:    newToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   !devMode,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	ctx := context.WithValue(r.Context(), csrfTokenKey, newToken)
+	return r.WithContext(ctx)
+}
+
 // CSRF enforces double-submit cookie + Origin/Sec-Fetch-Site verification on
 // state-changing requests (POST, PUT, PATCH, DELETE), compatible with HTMX.
 func CSRF(devMode bool) func(http.Handler) http.Handler {

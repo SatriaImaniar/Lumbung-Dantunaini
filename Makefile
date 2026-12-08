@@ -42,7 +42,7 @@ test:
 	CGO_ENABLED=1 go test -race -v ./...
 
 contrast-check:
-	$(PYTHON) scripts/contrast_check.py
+	go run ./cmd/contrast-check
 
 lint:
 	golangci-lint run ./...
@@ -51,7 +51,7 @@ vuln:
 	govulncheck ./...
 
 sec:
-	gosec -exclude-generated -exclude-dir=cmd/contrast-check ./...
+	gosec -exclude-generated ./...
 
 yaml-check:
 	$(PYTHON) -c "import yaml; yaml.safe_load(open('deploy/docker-compose.yml')); print('docker-compose.yml YAML: OK')"

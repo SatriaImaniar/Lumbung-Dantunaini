@@ -12,14 +12,12 @@
 package main
 
 import (
-	"bufio"
 	"encoding/hex"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -239,7 +237,7 @@ func checkCSSRules(css string) []string {
 	return failures
 }
 
-// --- HTML CSP checks ------------------------------------------------------
+// --- HTML CSP checks (regex declarations) --------------------------------
 
 var (
 	inlineStyleRE = regexp.MustCompile(`(?i)\sstyle\s*=\s*["']`)
@@ -247,22 +245,44 @@ var (
 	inlineEventRE = regexp.MustCompile(`(?i)\son[a-z]+\s*=`)
 )
 
+// --- HTML CSP checks ------------------------------------------------------
+
+// checkHTMLCSP scans .html files in htmlDir for forbidden inline patterns.
+// File access is scoped to htmlDir via os.Root to prevent path traversal (G304/G703).
 func checkHTMLCSP(htmlDir string) []string {
 	var failures []string
+
+	root, err := os.OpenRoot(htmlDir)
+	if err != nil {
+		return nil // direktori tidak ada atau tidak bisa dibuka, skip
+	}
+	defer func() { _ = root.Close() }()
+
 	entries, err := os.ReadDir(htmlDir)
 	if err != nil {
-		return nil // direktori tidak ada, skip
+		return nil
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".html") {
 			continue
 		}
-		path := filepath.Join(htmlDir, e.Name())
-		content, err := os.ReadFile(path)
+		f, err := root.Open(e.Name())
 		if err != nil {
 			continue
 		}
-		src := string(content)
+		var sb strings.Builder
+		buf := make([]byte, 32*1024)
+		for {
+			n, readErr := f.Read(buf)
+			if n > 0 {
+				sb.Write(buf[:n])
+			}
+			if readErr != nil {
+				break
+			}
+		}
+		_ = f.Close()
+		src := sb.String()
 		if inlineStyleRE.MatchString(src) {
 			failures = append(failures, fmt.Sprintf("[%s] atribut style=\"...\" inline ditemukan — dilarang", e.Name()))
 		}
@@ -309,23 +329,41 @@ func defaultCSSPath() string {
 	return filepath.Join("web", "static", "css", "app.css")
 }
 
-func readInt(s string) (int, error) {
-	return strconv.Atoi(s)
-}
-var _ = readInt // suppress unused warning
-
 func main() {
 	cssPath := defaultCSSPath()
 	if len(os.Args) > 1 {
 		cssPath = os.Args[1]
 	}
 
-	data, err := os.ReadFile(cssPath)
+	// Scope CSS file read to its parent directory via os.Root to prevent
+	// path traversal (gosec G304/G703, Go >=1.24 os.Root API).
+	cssDir := filepath.Dir(cssPath)
+	cssBase := filepath.Base(cssPath)
+	cssRoot, err := os.OpenRoot(cssDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ERROR: direktori CSS tidak dapat dibuka: %s\n", cssDir)
+		os.Exit(2)
+	}
+	defer func() { _ = cssRoot.Close() }()
+
+	cssFile, err := cssRoot.Open(cssBase)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: file CSS tidak ditemukan: %s\n", cssPath)
 		os.Exit(2)
 	}
-	css := string(data)
+	var cssBuf strings.Builder
+	readBuf := make([]byte, 64*1024)
+	for {
+		n, readErr := cssFile.Read(readBuf)
+		if n > 0 {
+			cssBuf.Write(readBuf[:n])
+		}
+		if readErr != nil {
+			break
+		}
+	}
+	_ = cssFile.Close()
+	css := cssBuf.String()
 
 	// Extract theme blocks
 	lightBlock, err := extractBlock(css, `:root, [data-theme="light"]`)
@@ -357,9 +395,6 @@ func main() {
 	// Paritas tema gelap
 	if !mapsEqual(darkExplicit, darkSystem) {
 		failures = append(failures, "[PARITAS GELAP] token [data-theme=\"dark\"] tidak cocok dengan @media prefers-color-scheme: dark")
-		// Rincikan yang berbeda
-		scanner := bufio.NewScanner(strings.NewReader(""))
-		_ = scanner
 		for k, v := range darkExplicit {
 			if darkSystem[k] != v {
 				failures = append(failures, fmt.Sprintf("  berbeda: %s = %s (eksplisit) vs %s (media)", k, v, darkSystem[k]))
